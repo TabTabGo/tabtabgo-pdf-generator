@@ -28,7 +28,7 @@ else
 fi
 
 if [[ -z "${PUPPETEER_EXECUTABLE_PATH:-}" ]]; then
-  CHROME_PATH="$(find /opt/puppeteer/.cache/puppeteer/chrome -name chrome -type f | sort | tail -n 1 || true)"
+  CHROME_PATH="$(find /opt/puppeteer/.cache/puppeteer/chrome -name chrome -type f | sort -V | tail -n 1 || true)"
   if [[ -z "${CHROME_PATH}" ]]; then
     echo "ERROR: Chrome executable not found in /opt/puppeteer/.cache/puppeteer" >&2
     exit 1
