@@ -4,6 +4,11 @@ name: Build & Release PDF Generator
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'sdk/**'
+      - '.github/workflows/sdk-ci.yml'
+      - '.github/workflows/sdk-release.yml'
+      - '.github/workflows/sdk-nuget-publish.yml'
   workflow_dispatch:
 
 env:
