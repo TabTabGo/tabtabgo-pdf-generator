@@ -1,0 +1,78 @@
+name: SDK CI
+
+# Build and test of the .NET SDK (sdk/dotnet). Never publishes, never reads a secret, never runs with a write token.
+# Uses pull_request (not pull_request_target) so fork PRs get no secrets. Runs only for SDK paths, so a change to the PDF
+# generator service never starts it; the scope job fails a pull request that mixes SDK files with any other path.
+on:
+  pull_request:
+    branches: [master, 'features/**', 'releases/**']
+    paths: ['sdk/dotnet/**', '.github/workflows/sdk-*.yml']
+  push:
+    branches: ['features/**', 'releases/**']
+    paths: ['sdk/dotnet/**', '.github/workflows/sdk-*.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  scope:
+    name: scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Every changed path is an SDK path
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # An SDK pull request must not touch the PDF generator service: a merge that does would rebuild and redeploy it.
+          outside="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -v -E '^(sdk/dotnet/|\.github/workflows/sdk-[^/]+\.yml$)' || true)"
+          if [ -n "$outside" ]; then
+            echo "::error::paths outside sdk/dotnet/ and .github/workflows/sdk-*.yml: $(echo "$outside" | paste -sd' ' -)"
+            exit 1
+          fi
+
+  build-test:
+    name: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/dotnet/TabTabGo.Services.Generator
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET (SDK from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk/dotnet/TabTabGo.Services.Generator/global.json
+
+      - name: Restore
+        run: dotnet restore TabTabGo.Services.Generator.sln
+
+      - name: Build (warnings are errors, XML docs on)
+        run: dotnet build TabTabGo.Services.Generator.sln -c Release -warnaserror --no-restore
+
+      - name: Test
+        run: dotnet test TabTabGo.Services.Generator.sln -c Release --no-build
