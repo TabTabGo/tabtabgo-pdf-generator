@@ -15,6 +15,9 @@ public sealed class GeneratorClient : IGeneratorClient
     private const string PdfEndpoint = "v1/documents/pdf";
     private const string ApiKeyHeader = "x-api-key";
 
+    // The service puts converter messages in its error body; the log keeps the start of it, the exception keeps all of it.
+    private const int MaxLoggedBodyLength = 1024;
+
     private readonly HttpClient _httpClient;
     private readonly ILogger<GeneratorClient> _logger;
 
@@ -122,26 +125,19 @@ public sealed class GeneratorClient : IGeneratorClient
             "Sending PDF generation request. ContentType={ContentType}",
             contentType);
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await _httpClient.PostAsJsonAsync(PdfEndpoint, request, JsonOptions, cancellationToken);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
-        {
-            _logger.LogError(ex,
-                "HTTP request to PDF generator service failed. ContentType={ContentType}",
-                contentType);
-            throw;
-        }
+        using var response = await SendAsync(request, contentType, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
             var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
             _logger.LogError(
-                "PDF generator service returned an error. StatusCode={StatusCode} Body={Body}",
+                "PDF generator service returned an error. StatusCode={StatusCode} Reason={Reason} " +
+                "ContentType={ResponseContentType} BodyLength={BodyLength} Body={Body}",
                 (int)response.StatusCode,
-                errorBody);
+                response.ReasonPhrase,
+                response.Content.Headers.ContentType?.MediaType,
+                errorBody.Length,
+                errorBody.Length > MaxLoggedBodyLength ? errorBody[..MaxLoggedBodyLength] : errorBody);
 
             throw new GeneratorServiceException(
                 $"PDF generator service returned {(int)response.StatusCode} {response.ReasonPhrase}.",
@@ -157,5 +153,23 @@ public sealed class GeneratorClient : IGeneratorClient
             pdfBytes.Length);
 
         return pdfBytes;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        PdfRequest request,
+        string contentType,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _httpClient.PostAsJsonAsync(PdfEndpoint, request, JsonOptions, cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            _logger.LogError(ex,
+                "HTTP request to PDF generator service failed. ContentType={ContentType}",
+                contentType);
+            throw;
+        }
     }
 }

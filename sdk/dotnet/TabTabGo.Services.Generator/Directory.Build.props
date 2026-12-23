@@ -1,0 +1,56 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- The one version of the package; CI overrides it with -p:Version=<tag without the sdk-dotnet-v prefix>. -->
+  <PropertyGroup>
+    <Version>8.0.0</Version>
+  </PropertyGroup>
+
+  <!-- Package metadata of the packable project (everything that is not a *.Tests project). -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageId>TabTabGo.Services.Generator</PackageId>
+    <Authors>TabTabGo</Authors>
+    <Company>TabTabGo</Company>
+    <Copyright>Copyright (c) TabTabGo</Copyright>
+    <Product>TabTabGo PDF Generator SDK</Product>
+    <Description>A strongly-typed .NET client for the TabTabGo PDF Generator service. Generate PDFs from HTML, DOCX, and Word XML without managing HTTP calls, authentication, or logging manually.</Description>
+    <PackageTags>pdf;generator;tabtabgo;html-to-pdf;docx-to-pdf;word-to-pdf</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>logo@32.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/TabTabGo/tabtabgo-pdf-generator</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/TabTabGo/tabtabgo-pdf-generator</PackageProjectUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+    <!-- A patch (x.y.z with z above 0) is validated strictly: it can neither remove nor add public API. The version decides, nobody sets a flag. -->
+    <_ApiCompatStrict Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^\d+\.\d+\.[1-9]'))">true</_ApiCompatStrict>
+    <EnableStrictModeForCompatibleTfms Condition="'$(_ApiCompatStrict)' == 'true'">true</EnableStrictModeForCompatibleTfms>
+    <EnableStrictModeForCompatibleFrameworksInPackage Condition="'$(_ApiCompatStrict)' == 'true'">true</EnableStrictModeForCompatibleFrameworksInPackage>
+    <EnableStrictModeForBaselineValidation Condition="'$(_ApiCompatStrict)' == 'true'">true</EnableStrictModeForBaselineValidation>
+    <!-- The assembly version of a patch differs from the baseline's by design; CP0003 (assembly identity) is the only difference tolerated, as in TabTabGo.Core. -->
+    <NoWarn Condition="'$(_ApiCompatStrict)' == 'true'">$(NoWarn);CP0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <None Include="$(MSBuildThisFileDirectory)assets\logo@32.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)src\TabTabGo.Services.Generator\README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

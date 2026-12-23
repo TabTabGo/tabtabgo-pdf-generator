@@ -2,16 +2,25 @@
 bin/
 obj/
 artifacts/
+out/
 
 ## NuGet packages
 *.nupkg
 *.snupkg
 
-## Test results
+## Test results and coverage
 TestResults/
+coverage/
 *.trx
 *.coverage
 *.coveragexml
+
+## Scripts
+__pycache__/
+
+## Audit output
+vulnerable.txt
+deprecated.txt
 
 ## Visual Studio
 .vs/

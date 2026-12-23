@@ -1,0 +1,118 @@
+name: SDK CI
+
+# Build, test, audit, pack and inspect the .NET SDK (sdk/dotnet). Never publishes, never reads a secret, never runs with a write token.
+# Uses pull_request (not pull_request_target) so fork PRs get no secrets. Runs only for SDK paths, so a change to the PDF
+# generator service never starts it; the scope job fails a pull request that mixes SDK files with any other path. Renames are
+# reported as a delete plus an add (--no-renames), so moving a service file into sdk/ is flagged too. The workflow file names are
+# listed exactly: a new sdk-*.yml is not covered by the container workflow's ignore list and is flagged.
+on:
+  pull_request:
+    branches: [master, 'features/**', 'releases/**']
+    paths: ['sdk/dotnet/**', '.github/workflows/sdk-ci.yml', '.github/workflows/sdk-release.yml']
+  push:
+    branches: ['features/**', 'releases/**']
+    paths: ['sdk/dotnet/**', '.github/workflows/sdk-ci.yml', '.github/workflows/sdk-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  scope:
+    name: scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Every changed path is an SDK path
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # An SDK pull request must not touch the PDF generator service: a merge that does would rebuild and redeploy it.
+          # The diff runs as its own command, so a failure (for example an unknown base commit) stops the job instead of looking clean.
+          changed="$(git diff --no-renames --name-status "$BASE_SHA...$HEAD_SHA")"
+          # The old publish workflow may only be deleted; any other change to it is outside the SDK scope.
+          outside="$(printf '%s\n' "$changed" | awk -F'\t' '
+            NF < 2 { next }
+            $2 ~ /^sdk\/dotnet\// { next }
+            $2 ~ /^\.github\/workflows\/(sdk-ci|sdk-release)\.yml$/ { next }
+            $1 == "D" && $2 == ".github/workflows/sdk-nuget-publish.yml" { next }
+            { print $2 }')"
+          if [ -n "$outside" ]; then
+            echo "::error::paths outside sdk/dotnet/ and the SDK workflow files: $(echo "$outside" | paste -sd' ' -)"
+            exit 1
+          fi
+
+  build-test:
+    name: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/dotnet/TabTabGo.Services.Generator
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET (SDK from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk/dotnet/TabTabGo.Services.Generator/global.json
+
+      - name: Script self-tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Restore (the package validation baseline is restored for any configuration)
+        run: dotnet restore TabTabGo.Services.Generator.sln
+
+      - name: Build (warnings are errors, XML docs on)
+        run: dotnet build TabTabGo.Services.Generator.sln -c Release -warnaserror --no-restore
+
+      - name: Package validation baseline is the published, hash-pinned 1.0.0 package
+        run: python3 scripts/release_verify.py baseline --packages-dir "${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+
+      - name: Test with coverage
+        run: dotnet test TabTabGo.Services.Generator.sln -c Release --no-build --collect:"XPlat Code Coverage" --results-directory coverage
+
+      - name: Coverage gate (line 85 / branch 75)
+        run: python3 scripts/coverage-gate.py coverage
+
+      - name: Vulnerable packages (direct and transitive)
+        run: |
+          set -euo pipefail
+          dotnet list TabTabGo.Services.Generator.sln package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          python3 scripts/release_verify.py audit --kind vulnerable --file vulnerable.txt
+
+      - name: Deprecated packages
+        run: |
+          set -euo pipefail
+          dotnet list TabTabGo.Services.Generator.sln package --deprecated 2>&1 | tee deprecated.txt
+          python3 scripts/release_verify.py audit --kind deprecated --file deprecated.txt --ignore-project '\.(Tests?|TestKit)$'
+
+      - name: Pack (nothing is pushed; package validation runs)
+        run: dotnet pack TabTabGo.Services.Generator.sln -c Release --no-build -p:ContinuousIntegrationBuild=true -o out
+
+      - name: Inspect the packages (exact id set, snupkg, dependencies, icon, licence)
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/release_verify.py version)"
+          python3 scripts/check_pack_output.py out --version "$version" --ids-file scripts/expected-packages.txt --tfm net8.0 --require-readme --require-license --license MIT --require-icon 1bae9f54d2d45b92e697c835ff116f318d4f27aaf7c0fc4120aa76a561baf830

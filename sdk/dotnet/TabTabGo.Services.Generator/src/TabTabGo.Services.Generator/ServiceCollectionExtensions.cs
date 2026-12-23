@@ -42,7 +42,7 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Registers <see cref="IGeneratorClient"/> (implemented by <see cref="GeneratorClient"/>)
-    /// using an <see cref="IConfigurationSection"/> (e.g. from <c>appsettings.json</c>).
+    /// using an <see cref="Microsoft.Extensions.Configuration.IConfiguration"/> (for example a section from <c>appsettings.json</c>).
     /// </summary>
     /// <param name="services">The <see cref="IServiceCollection"/> to add services to.</param>
     /// <param name="configuration">Configuration section to bind <see cref="GeneratorOptions"/> from.</param>

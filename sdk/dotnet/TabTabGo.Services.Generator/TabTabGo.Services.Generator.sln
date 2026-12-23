@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{91EA8585-F2DE-40B0-B0DC-EC1C35F66E60}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TabTabGo.Services.Generator", "src\TabTabGo.Services.Generator\TabTabGo.Services.Generator.csproj", "{3EE47282-01A3-4744-9DD0-EC5F9E5D4769}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{AA694382-4AFF-482F-B435-404C88F859AB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TabTabGo.Services.Generator.Tests", "tests\TabTabGo.Services.Generator.Tests\TabTabGo.Services.Generator.Tests.csproj", "{B4FFF201-B70B-406B-8868-442E5FF98E91}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3EE47282-01A3-4744-9DD0-EC5F9E5D4769}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3EE47282-01A3-4744-9DD0-EC5F9E5D4769}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3EE47282-01A3-4744-9DD0-EC5F9E5D4769}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3EE47282-01A3-4744-9DD0-EC5F9E5D4769}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4FFF201-B70B-406B-8868-442E5FF98E91}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4FFF201-B70B-406B-8868-442E5FF98E91}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4FFF201-B70B-406B-8868-442E5FF98E91}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4FFF201-B70B-406B-8868-442E5FF98E91}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3EE47282-01A3-4744-9DD0-EC5F9E5D4769} = {91EA8585-F2DE-40B0-B0DC-EC1C35F66E60}
+		{B4FFF201-B70B-406B-8868-442E5FF98E91} = {AA694382-4AFF-482F-B435-404C88F859AB}
+	EndGlobalSection
+EndGlobal
