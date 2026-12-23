@@ -45,7 +45,15 @@ jobs:
         run: |
           set -euo pipefail
           # An SDK pull request must not touch the PDF generator service: a merge that does would rebuild and redeploy it.
-          outside="$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" | grep -v -E '^(sdk/dotnet/|\.github/workflows/(sdk-ci|sdk-release|sdk-nuget-publish)\.yml$)' || true)"
+          # The diff runs as its own command, so a failure (for example an unknown base commit) stops the job instead of looking clean.
+          changed="$(git diff --no-renames --name-status "$BASE_SHA...$HEAD_SHA")"
+          # The old publish workflow may only be deleted; any other change to it is outside the SDK scope.
+          outside="$(printf '%s\n' "$changed" | awk -F'\t' '
+            NF < 2 { next }
+            $2 ~ /^sdk\/dotnet\// { next }
+            $2 ~ /^\.github\/workflows\/(sdk-ci|sdk-release)\.yml$/ { next }
+            $1 == "D" && $2 == ".github/workflows/sdk-nuget-publish.yml" { next }
+            { print $2 }')"
           if [ -n "$outside" ]; then
             echo "::error::paths outside sdk/dotnet/ and the SDK workflow files: $(echo "$outside" | paste -sd' ' -)"
             exit 1

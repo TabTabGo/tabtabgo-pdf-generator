@@ -5,7 +5,9 @@ Run: python3 -m unittest discover -s scripts -p "test_*.py"
 import hashlib
 import json
 import pathlib
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -302,22 +304,77 @@ class WorkflowTests(unittest.TestCase):
     def test_ci_runs_only_for_sdk_paths_and_checks_the_scope(self):
         paths = "paths: ['sdk/dotnet/**', '.github/workflows/sdk-ci.yml', '.github/workflows/sdk-release.yml']"
         self.assertEqual(2, self.ci.count(paths))
-        self.assertIn("git diff --no-renames --name-only", self.ci)
+        self.assertIn("git diff --no-renames --name-status", self.ci)
         self.assertIn("scope:", self.ci)
 
-    def scope_outside(self, changed):
-        """The paths the scope job would flag, using the very grep expression of sdk-ci.yml."""
-        expression = re.search(r"grep -v -E '([^']+)'", self.ci).group(1)
-        return [path for path in changed if re.search(expression, path) is None]
+    def run_scope(self, changes, base_sha=None):
+        """Run the scope job's own script (extracted from sdk-ci.yml) in a scratch repository.
 
-    def test_scope_flags_everything_but_the_sdk_folder_and_the_named_workflows(self):
-        allowed = ["sdk/dotnet/TabTabGo.Services.Generator/src/x.cs", ".github/workflows/sdk-ci.yml",
-                   ".github/workflows/sdk-release.yml", ".github/workflows/sdk-nuget-publish.yml"]
-        flagged = ["README.md", "src/index.ts", ".github/workflows/container_app_deployment.yml",
-                   ".github/workflows/sdk-foo.yml", ".github/workflows/sdk-ci.yml.bak", ".github/workflows/sub/sdk-ci.yml",
-                   "sdk/other/x.cs", "sdk/dotnetx/y.cs"]
-        self.assertEqual([], self.scope_outside(allowed))
-        self.assertEqual(flagged, self.scope_outside(flagged))
+        changes = [(status, path)] with status A, M or D, applied to a base commit that holds every path listed as M or D.
+        Returns (exit code, output).
+        """
+        match = re.search(r"- name: Every changed path is an SDK path\n(?:[^\n]*\n)*?\s+run: \|\n((?:          [^\n]*\n|\n)+)", self.ci + "\n")
+        self.assertIsNotNone(match)
+        script = "\n".join(line[10:] for line in match.group(1).splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+            git("init", "-q")
+            git("config", "user.email", "t@example.com")
+            git("config", "user.name", "t")
+            for status, path in changes:
+                if status in ("M", "D"):
+                    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                    (repo / path).write_text("one\n")
+            (repo / "keep.txt").write_text("keep\n")
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            for status, path in changes:
+                target = repo / path
+                if status == "D":
+                    target.unlink()
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("two\n")
+            git("add", "-A")
+            git("commit", "-q", "--allow-empty", "-m", "head")
+            head = git("rev-parse", "HEAD")
+            env = dict(os.environ, BASE_SHA=base_sha or base, HEAD_SHA=head)
+            result = subprocess.run(["bash", "-c", script], cwd=repo, env=env, capture_output=True, text=True)
+            return result.returncode, result.stdout + result.stderr
+
+    def test_scope_allows_the_sdk_folder_and_the_named_workflows(self):
+        code_, _ = self.run_scope([("M", "sdk/dotnet/TabTabGo.Services.Generator/src/x.cs"), ("A", "sdk/dotnet/new/y.cs"),
+                                   ("M", ".github/workflows/sdk-ci.yml"), ("A", ".github/workflows/sdk-release.yml")])
+        self.assertEqual(0, code_, _)
+
+    def test_scope_flags_every_other_path(self):
+        for path in ("README.md", "src/index.ts", ".github/workflows/container_app_deployment.yml", ".github/workflows/sdk-foo.yml",
+                     ".github/workflows/sdk-ci.yml.bak", ".github/workflows/sub/sdk-ci.yml", "sdk/other/x.cs", "sdk/dotnetx/y.cs"):
+            with self.subTest(path=path):
+                code_, output = self.run_scope([("A", path)])
+                self.assertEqual(1, code_)
+                self.assertIn(path, output)
+
+    def test_scope_allows_only_the_deletion_of_the_old_publish_workflow(self):
+        old = ".github/workflows/sdk-nuget-publish.yml"
+        self.assertEqual(0, self.run_scope([("D", old)])[0])
+        self.assertEqual(1, self.run_scope([("M", old)])[0])
+        self.assertEqual(1, self.run_scope([("A", old)])[0])
+
+    def test_scope_counts_a_move_into_the_sdk_folder_as_a_change_of_the_source_path(self):
+        # a rename must not hide that a service file was removed
+        code_, output = self.run_scope([("D", "src/server.ts"), ("A", "sdk/dotnet/server.ts")])
+        self.assertEqual(1, code_)
+        self.assertIn("src/server.ts", output)
+
+    def test_scope_fails_closed_when_the_diff_cannot_be_computed(self):
+        code_, output = self.run_scope([("M", "sdk/dotnet/a.cs")], base_sha="0" * 40)
+        self.assertNotEqual(0, code_)
 
     def test_patch_releases_tolerate_only_the_assembly_version_difference(self):
         props = (SDK_ROOT / "Directory.Build.props").read_text()
